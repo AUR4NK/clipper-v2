@@ -1,0 +1,189 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User model for authentication
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  password      String
+  role          String   @default("user") // admin, user
+  avatar        String?
+  isActive      Boolean  @default(true)
+  lastLogin     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  videos        Video[]
+  clips         Clip[]
+  settings      UserSettings?
+  telegramAuth  TelegramAuth?
+}
+
+// User settings
+model UserSettings {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Default settings for clip generation
+  defaultPlatform   String   @default("youtube") // youtube, tiktok, both
+  autoSubtitle      Boolean  @default(true)
+  subtitleStyle     String   @default("modern") // modern, classic, minimal
+  faceDetection     Boolean  @default(true)
+  viralHook         Boolean  @default(true)
+  
+  // Telegram settings
+  telegramBotToken  String?
+  telegramChatId    String?
+  telegramEnabled   Boolean  @default(false)
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// Telegram authentication
+model TelegramAuth {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  telegramId    String   @unique
+  username      String?
+  firstName     String?
+  lastName      String?
+  isVerified    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// Original video
+model Video {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title           String?
+  description     String?
+  sourceUrl       String?  // YouTube/TikTok URL if downloaded
+  sourcePlatform  String?  // youtube, tiktok
+  
+  // File info
+  fileName        String
+  filePath        String
+  fileSize        Int      // in bytes
+  duration        Float?   // in seconds
+  width           Int?
+  height          Int?
+  fps             Float?
+  codec           String?
+  
+  // Processing status
+  status          String   @default("pending") // pending, processing, completed, failed
+  progress        Int      @default(0) // 0-100
+  
+  // Analysis results
+  faceDetected    Boolean  @default(false)
+  faceCount       Int      @default(0)
+  faceTimestamps  String?  // JSON array of face detection timestamps
+  
+  transcription   String?  // Full transcription
+  subtitles       String?  // JSON subtitle data
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  clips           Clip[]
+}
+
+// Generated clip
+model Clip {
+  id              String   @id @default(cuid())
+  videoId         String
+  video           Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Clip info
+  title           String?
+  description     String?
+  tags            String?  // JSON array
+  
+  // Timing
+  startTime       Float    // in seconds
+  endTime         Float    // in seconds
+  duration        Float    // in seconds
+  
+  // Viral analysis
+  viralScore      Float?   @default(0) // 0-100
+  viralHook       String?  // Description of the hook
+  viralReasons    String?  // JSON array of reasons why this clip might go viral
+  
+  // Face detection
+  hasFace         Boolean  @default(false)
+  faceConfidence  Float?   // 0-1
+  
+  // Output
+  outputFileName  String?
+  outputFilePath  String?
+  outputFileSize  Int?
+  outputUrl       String?
+  
+  // Subtitles
+  subtitleStyle   String   @default("modern")
+  hasSubtitle     Boolean  @default(false)
+  
+  // Platform optimization
+  platform        String   @default("youtube") // youtube, tiktok, both
+  aspectRatio     String?  // 16:9, 9:16, 1:1
+  
+  // Status
+  status          String   @default("pending") // pending, processing, completed, failed
+  errorMessage    String?
+  
+  // Telegram
+  sentToTelegram  Boolean  @default(false)
+  telegramSentAt  DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Processing queue
+model ProcessingJob {
+  id            String   @id @default(cuid())
+  type          String   // video_analysis, clip_generation, subtitle_generation, face_detection
+  referenceId   String   // Video or Clip ID
+  referenceType String   // video, clip
+  
+  status        String   @default("pending") // pending, processing, completed, failed
+  progress      Int      @default(0)
+  result        String?  // JSON result data
+  error         String?
+  
+  priority      Int      @default(0)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// Activity log
+model ActivityLog {
+  id            String   @id @default(cuid())
+  userId        String?
+  action        String
+  description   String
+  metadata      String?  // JSON additional data
+  
+  createdAt     DateTime @default(now())
+}
